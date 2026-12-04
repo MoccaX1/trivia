@@ -62,7 +62,7 @@ remain authoritative. Open/deferred policies require an approved decision.
 
 - Docker Engine with Docker Compose v2 or newer.
 - Use the existing host NVM environment for native commands without overriding
-  PATH. Docker images pin Node.js 26.13.0 LTS and isolate dependencies and builds.
+  PATH. Docker images pin Node.js 26.14.0 LTS and isolate dependencies and builds.
 - Free local ports 3000 and 5432, or alternatives set in `backend/.env`.
 
 If ports are occupied, change `PORT` and `POSTGRES_PORT` in `backend/.env` before starting.
@@ -222,7 +222,7 @@ Docker-only contributors can install/update the lockfile without host Node:
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -e npm_config_cache=/tmp/npm-cache \
-  -v "$PWD/backend:/app" -w /app node:26.13.0-bookworm-slim npm ci
+  -v "$PWD/backend:/app" -w /app node:26.14.0-bookworm-slim npm ci
 ```
 
 ## Commits and releases

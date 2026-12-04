@@ -154,8 +154,8 @@ WCAG compliance claim is made.
 
 ## Versions and checks
 
-Pinned framework/compiler 22.2.6, CLI/build 22.2.7, TypeScript 6.0.3, RxJS 7.8.2,
-Node 26.13.0, npm 11.20.0. Angular 22 supports Node 26 and TypeScript >=6.0 <6.1:
+Pinned framework/compiler 22.3.2, CLI/build 22.3.0, TypeScript 6.0.3, RxJS 7.8.2,
+Node 26.14.0, npm 11.21.3. Angular 22 supports Node 26 and TypeScript >=6.0 <6.1:
 [official compatibility](https://angular.dev/reference/versions).
 Direct package versions and the frontend lockfile are pinned. Use host NVM for
 native verification. Docker browser and development tooling run in `/app`.
@@ -272,9 +272,8 @@ Angular tests (22 session/HTTP/concurrency, 8 routing/shell, 14 Login form, 30 R
 CLI-default Vitest, plus three Node proxy-boundary regressions. It does not establish
 future feature correctness. Build also compiles strict templates.
 ESLint covers TypeScript, Angular HTML accessibility, and tooling JavaScript.
-Prettier checks source/configuration/docs. Install audit currently reports ten Moderate
-ESLint/minimatch tooling findings, no High/Critical; no forced downgrade/override was
-applied. Re-evaluate compatible fixes before expanding tooling exposure.
+Prettier checks source/configuration/docs. The 2026-12-04 development-image install
+reported 11 npm audit findings (7 moderate, 3 high, 1 critical).
 
 ## Real-browser transport smoke
 
