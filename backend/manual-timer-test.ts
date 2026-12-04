@@ -5,7 +5,9 @@ import type { PrivateQuestion } from './src/domain/match-engine.js';
 
 class FakeClock implements Clock {
   time = 0;
-  now() { return this.time; }
+  now() {
+    return this.time;
+  }
 }
 
 class FakeScheduler implements MatchScheduler {
@@ -18,28 +20,25 @@ class FakeScheduler implements MatchScheduler {
   schedule(deadline: number, callback: (error?: unknown) => void) {
     const task = { deadline, callback, cancelled: false };
     this.tasks.push(task);
-    return () => { task.cancelled = true; };
+    return () => {
+      task.cancelled = true;
+    };
   }
 }
 
-const questions: PrivateQuestion[] = Array.from(
-  { length: 10 },
-  (_, i) => ({
-    id: `q${i}`,
-    text: `Question ${i}`,
-    choices: [
-      { id: 'a', text: 'A' },
-      { id: 'b', text: 'B' },
-    ],
-    correctChoiceId: 'b',
-  }),
-);
+const questions: PrivateQuestion[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `q${i}`,
+  text: `Question ${i}`,
+  choices: [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ],
+  correctChoiceId: 'b',
+}));
 
 const clock = new FakeClock();
 const scheduler = new FakeScheduler();
-const coordinator = new MatchCoordinator(
-  clock, scheduler, () => 'timer-match',
-);
+const coordinator = new MatchCoordinator(clock, scheduler, () => 'timer-match');
 
 try {
   const created = await coordinator.create('host', 'create');
@@ -47,11 +46,14 @@ try {
   const matchId = created.outcome.match.id;
 
   await coordinator.dispatch('player-A', 'join', {
-    type: 'join', matchId,
+    type: 'join',
+    matchId,
   });
 
   const started = await coordinator.dispatch('host', 'start', {
-    type: 'start', matchId, questions,
+    type: 'start',
+    matchId,
+    questions,
   });
 
   assert.equal(started.outcome.status, 'accepted');

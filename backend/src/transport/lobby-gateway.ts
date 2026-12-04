@@ -1,3 +1,4 @@
+import type { Clock } from '../application/match-time.js';
 import type { Server, Socket } from 'socket.io';
 import type { MatchCoordinator, CommandReceipt } from '../application/match-coordinator.js';
 import type { PlayerProfile } from '../application/authenticate-player.js';
@@ -36,6 +37,7 @@ export type LobbyAcknowledgement =
 
 export interface LobbyRuntime {
   coordinator: MatchCoordinator;
+  clock: Clock;
   players: { findPlayerById(playerId: string): Promise<PlayerProfile | null> };
 }
 type Event = 'CreateMatch' | 'JoinMatch' | 'LeaveMatch' | 'StartMatch' | 'SubmitAnswer';
@@ -95,7 +97,7 @@ export function installLobbyGateway(
     matchId?: string,
   ) => void,
 ): () => void {
-  const { coordinator, players } = runtime;
+  const { coordinator, players, clock } = runtime;
   const subscriptions = new Map<Socket, Map<string, Subscription>>();
   // Coordinator retries return the original Promise. A replay must never apply socket effects again.
   const observed = new WeakSet<Promise<CommandReceipt>>();
@@ -152,7 +154,14 @@ export function installLobbyGateway(
               return;
             }
             if (latest.match !== match || subscription.version >= match.version) return;
-            const snapshot = lobbySnapshot ?? presentMatch(match, trustedProfiles, player.id);
+            const snapshot =
+              lobbySnapshot ??
+              presentMatch(
+                match,
+                trustedProfiles,
+                player.id,
+                match.phase === 'QUESTION_OPEN' ? clock.now() : 0,
+              );
             subscription.version = match.version;
             socket.emit(match.phase === 'WAITING' ? 'LobbySnapshot' : 'MatchSnapshot', snapshot);
           });

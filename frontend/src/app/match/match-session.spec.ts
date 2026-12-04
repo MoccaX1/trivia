@@ -75,6 +75,7 @@ function question(version: number, number = 1, choiceId?: string, attemptCount =
       questionNumber: number,
       questionCount: 10,
       deadlineAt: '2026-11-20T00:00:00Z',
+      remainingMs: 10_000,
       question: {
         questionId: 'q' + number,
         text: 'Pick one',
@@ -200,6 +201,30 @@ describe('Match Session authoritative lifecycle', () => {
     expect(match.snapshot()?.phase).toBe('QUESTION_OPEN');
     expect(match.canStart()).toBe(false);
     expect(match.snapshot()).toEqual(question(3));
+  });
+  it('anchors remaining time to monotonic receipt time despite wall-clock divergence', async () => {
+    await open();
+    const monotonic = vi.spyOn(performance, 'now').mockReturnValue(400);
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-20T01:47:39Z'));
+    try {
+      const next = question(9);
+      socket.receive('MatchSnapshot', { ...next, state: { ...next.state, remainingMs: 10_001 } });
+      expect(match.snapshot()?.version).toBe(4);
+      socket.receive('MatchSnapshot', next);
+      expect(match.questionDisplayDeadline()).toBe(10_400);
+      wall.mockReturnValue(0);
+      monotonic.mockReturnValue(1200);
+      socket.receive('MatchSnapshot', next);
+      expect(match.questionDisplayDeadline()).toBe(10_400);
+      const { remainingMs, ...legacyState } = next.state;
+      expect(remainingMs).toBe(10_000);
+      socket.receive('MatchSnapshot', { ...next, version: 10, state: legacyState });
+      expect(match.snapshot()?.version).toBe(10);
+      expect(match.questionDisplayDeadline()).toBeUndefined();
+    } finally {
+      monotonic.mockRestore();
+      wall.mockRestore();
+    }
   });
   it('rejects malformed higher versions without consuming them and accepts reveal and finished', async () => {
     await open();

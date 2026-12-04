@@ -14,7 +14,7 @@ class FakeClock implements Clock {
 class FakeScheduler implements MatchScheduler {
   tasks: { deadline: number; cancelled: boolean }[] = [];
 
-  schedule(deadline: number, _callback: (error?: unknown) => void) {
+  schedule(deadline: number) {
     const task = { deadline, cancelled: false };
     this.tasks.push(task);
     return () => {
@@ -23,27 +23,20 @@ class FakeScheduler implements MatchScheduler {
   }
 }
 
-const questions: readonly PrivateQuestion[] = Array.from(
-  { length: 10 },
-  (_, i) => ({
-    id: `q${i}`,
-    text: `Question ${i}`,
-    choices: [
-      { id: 'a', text: 'A' },
-      { id: 'b', text: 'B' },
-    ],
-    correctChoiceId: 'b',
-  }),
-);
+const questions: readonly PrivateQuestion[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `q${i}`,
+  text: `Question ${i}`,
+  choices: [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ],
+  correctChoiceId: 'b',
+}));
 
 async function runCase(answerAt: number) {
   const clock = new FakeClock();
   const scheduler = new FakeScheduler();
-  const coordinator = new MatchCoordinator(
-    clock,
-    scheduler,
-    () => `match-${answerAt}`,
-  );
+  const coordinator = new MatchCoordinator(clock, scheduler, () => `match-${answerAt}`);
 
   try {
     const created = await coordinator.create('host', 'create');
@@ -92,10 +85,7 @@ async function runCase(answerAt: number) {
       deadlineAt: deadline,
     });
 
-    const [answer, timeout] = await Promise.all([
-      answerPromise,
-      timeoutPromise,
-    ]);
+    const [answer, timeout] = await Promise.all([answerPromise, timeoutPromise]);
 
     const lookup = coordinator.lookup(matchId);
     assert.equal(lookup.status, 'found');
@@ -106,9 +96,7 @@ async function runCase(answerAt: number) {
     console.log('Answer status:', answer.outcome.status);
     console.log(
       'Answer code:',
-      answer.outcome.status === 'rejected'
-        ? answer.outcome.code
-        : '(none)',
+      answer.outcome.status === 'rejected' ? answer.outcome.code : '(none)',
     );
     console.log('Timeout sequence:', timeout.receiptSequence);
     console.log('Timeout status:', timeout.outcome.status);

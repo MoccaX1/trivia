@@ -68,7 +68,7 @@ export async function runBackend(
           login: new LoginService(players, () => clock.now()),
           registration: new RegistrationService(players, () => clock.now()),
         },
-        lobby: { coordinator, players },
+        lobby: { coordinator, clock, players },
         completions,
         history: new HistoryRepository(database),
       });

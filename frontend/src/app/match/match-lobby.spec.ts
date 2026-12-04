@@ -126,6 +126,7 @@ describe('Lobby route and presentation', () => {
         questionNumber: 1,
         questionCount: 10,
         deadlineAt: new Date(0).toISOString(),
+        remainingMs: 0,
         question: {
           questionId: 'q',
           text: 'Pick one',
@@ -145,6 +146,7 @@ describe('Lobby route and presentation', () => {
         ownSubmission: { choiceId: 'a', attemptCount: 1, finalAnsweredMs: 10 },
       },
     });
+    vi.spyOn(match, 'questionDisplayDeadline').mockReturnValue(0);
     const interval = vi.spyOn(window, 'setInterval');
     const clear = vi.spyOn(window, 'clearInterval');
     const answer = vi.spyOn(match, 'answer').mockResolvedValue(undefined);
@@ -256,7 +258,12 @@ describe('Lobby route and presentation', () => {
               matchId: id,
               version: 5,
               phase,
-              state: { ...round, questionNumber: 2, deadlineAt: new Date(0).toISOString() },
+              state: {
+                ...round,
+                questionNumber: 2,
+                deadlineAt: new Date(0).toISOString(),
+                remainingMs: 0,
+              },
             }
           : { matchId: id, version: 5, phase, state: { participants: round.participants } },
       );

@@ -143,7 +143,7 @@ async function fixture(
   const server = createServer({
     logger: { level: 'error', stream },
     auth,
-    lobby: { coordinator, players: { findPlayerById: (id) => readProfile(id) } },
+    lobby: { coordinator, clock, players: { findPlayerById: (id) => readProfile(id) } },
     ...(completions ? { completions } : {}),
     ...(history ? { history } : {}),
   });
@@ -249,6 +249,7 @@ async function playTen(
   for (let index = 0; index < 10; index++) {
     assert.ok(current.phase === 'QUESTION_OPEN');
     assert.equal(current.state.questionNumber, index + 1);
+    assert.equal(current.state.remainingMs, 10_000);
     assert.equal(current.state.question.questionId, demoQuestions()[index]!.id);
     assert.doesNotMatch(
       JSON.stringify(current),
@@ -268,6 +269,8 @@ async function playTen(
       other = await activeSnapshot(b, first.version);
     assert.ok(own.phase === 'QUESTION_OPEN' && other.phase === 'QUESTION_OPEN');
     assert.equal(own.state.ownSubmission?.choiceId, payload.choiceId);
+    assert.equal(own.state.remainingMs, 9_999);
+    assert.equal(other.state.remainingMs, 9_999);
     assert.equal(other.state.ownSubmission, undefined);
     assert.deepEqual(await command(a, 'SubmitAnswer', payload, answerId), first);
     const second = await accepted(command(b, 'SubmitAnswer', payload));

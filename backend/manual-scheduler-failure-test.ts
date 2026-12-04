@@ -14,36 +14,26 @@ class FakeClock implements Clock {
 class FailingScheduler implements MatchScheduler {
   scheduleCalls = 0;
 
-  schedule(
-    _deadlineAt: number,
-    _callback: (error?: unknown) => void,
-  ): () => void {
+  schedule(): () => void {
     this.scheduleCalls++;
     throw new Error('MANUAL_SCHEDULER_FAILURE');
   }
 }
 
-const questions: readonly PrivateQuestion[] = Array.from(
-  { length: 10 },
-  (_, i) => ({
-    id: `q${i}`,
-    text: `Question ${i}`,
-    choices: [
-      { id: 'a', text: 'A' },
-      { id: 'b', text: 'B' },
-    ],
-    correctChoiceId: 'b',
-  }),
-);
+const questions: readonly PrivateQuestion[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `q${i}`,
+  text: `Question ${i}`,
+  choices: [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ],
+  correctChoiceId: 'b',
+}));
 
 const clock = new FakeClock();
 const scheduler = new FailingScheduler();
 
-const coordinator = new MatchCoordinator(
-  clock,
-  scheduler,
-  () => 'failure-match',
-);
+const coordinator = new MatchCoordinator(clock, scheduler, () => 'failure-match');
 
 try {
   const created = await coordinator.create('host', 'create');
@@ -79,9 +69,7 @@ try {
     console.log('Failure matchId:', failure.matchId);
     console.log(
       'Failure message:',
-      failure.error instanceof Error
-        ? failure.error.message
-        : failure.error,
+      failure.error instanceof Error ? failure.error.message : failure.error,
     );
   }
 
@@ -90,10 +78,7 @@ try {
   assert.equal(scheduler.scheduleCalls, 1);
   assert.equal(failures.length, 1);
 
-  assert.equal(
-    (failures[0]?.error as Error).message,
-    'MANUAL_SCHEDULER_FAILURE',
-  );
+  assert.equal((failures[0]?.error as Error).message, 'MANUAL_SCHEDULER_FAILURE');
 
   // takeTimerFailures() should drain recorded failures.
   assert.equal(coordinator.takeTimerFailures().length, 0);

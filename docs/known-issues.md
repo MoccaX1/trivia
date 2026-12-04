@@ -25,11 +25,11 @@ P0: immediate response; P1: next required gate; P2: scheduled improvement; P3: o
 | RISK | 1 | 0 | 4 | 5 |
 | DEBT | 2 | 0 | 0 | 2 |
 | DEC | 7 | 0 | 6 | 13 |
-| TEST | 3 | 0 | 2 | 5 |
+| TEST | 2 | 0 | 3 | 5 |
 | OPS | 2 | 0 | 1 | 3 |
 | DEF | 0 | 2 | 3 | 5 |
 
-Total: **46** records; **6 ACCEPTED**, **16 OPEN**, **24 RESOLVED**. PLANNED, IN_PROGRESS and CLOSED: 0.
+Total: **46** records; **6 ACCEPTED**, **15 OPEN**, **25 RESOLVED**. PLANNED, IN_PROGRESS and CLOSED: 0.
 
 ## 5. Active issues table
 
@@ -57,7 +57,6 @@ Includes accepted limitations/exclusions; resolved decisions/mitigations retain 
 | [DEC-013](#dec-013) | Broader product and anti-cheat requirements | OPEN | UNDETERMINED | future design |
 | [TEST-001](#test-001) | Real PostgreSQL verification is conditional | OPEN | MEDIUM | current demo |
 | [TEST-002](#test-002) | Migration rollback and concurrent-run coverage is incomplete | OPEN | MEDIUM | before public deployment |
-| [TEST-005](#test-005) | Full-checkout manual scripts fail existing lint rules | OPEN | LOW | later hardening |
 | [DEF-004](#def-004) | Account recovery and advanced authentication excluded | ACCEPTED | UNDETERMINED | future design |
 | [DEF-005](#def-005) | Bots, tournaments and human score formatting deferred | ACCEPTED | LOW | future design |
 
@@ -447,7 +446,7 @@ Remaining propagated Moderate entries: `@eslint-community/eslint-utils` 4.10.1, 
 - **Component / phase:** Test infrastructure; bootstrap/Slice 1. **Target:** current demo.
 - **Evidence:** [identity tests](../backend/tests/player-identity.test.ts); [Postgres tests](../backend/tests/postgres.test.ts); [README verification](../README.md).
 - **Concern:** Real database tests skip without TEST_DATABASE_URL; fixtures verify a *_test database before identity writes.
-- **Policy / status:** Source tests are available; this registry task did not execute them and has no durable CI result archive.
+- **Policy / status:** The December 4, 2026 bug pass ran the documented Docker suite against isolated PostgreSQL. All 324 tests passed with zero skipped. Native runs still depend on explicit database configuration.
 - **Impact:** A green default suite alone does not prove migration/authentication integration.
 - **Next action:** Run and retain real isolated PostgreSQL results at integration gates.
 - **Related:** TEST-002.
@@ -500,14 +499,14 @@ Remaining propagated Moderate entries: `@eslint-community/eslint-utils` 4.10.1, 
 
 ### TEST-005 — Full-checkout manual scripts fail existing lint rules
 
-- **Category / status:** TEST / OPEN. **Severity / priority:** LOW / UNDECIDED.
+- **Category / status:** TEST / RESOLVED. **Severity / priority:** LOW / UNDECIDED.
 - **Component / phase:** Developer verification; Phase 3 manual scripts/Slice 2. **Target:** later hardening.
 - **Evidence:** [manual deadline](../backend/manual-deadline-test.ts), [scheduler failure](../backend/manual-scheduler-failure-test.ts), [shutdown](../backend/manual-shutdown-test.ts); full-checkout npm run check executed in mounted Docker workspace.
 - **Concern:** Five pre-existing unused underscore-prefixed parameter lint errors stop full-checkout check. Official tools image does not copy these backend-root manual scripts, so its full check passes.
-- **Policy / status:** Manual scripts and lint rules left unchanged to preserve slice scope. This is distinct from new authentication verification.
-- **Impact:** Native/full-checkout check and official image check cover different files.
+- **Policy / status:** Removed unused fake-scheduler parameters and formatted the six manual scripts with the existing Prettier configuration.
+- **Impact:** Full-checkout lint and formatting now pass with the same rules.
 - **Stage 6A verification:** Native full-checkout ESLint reported the same five errors in three root manual scripts. Prettier reported six root manual scripts. Backend typecheck and build passed, and the isolated Docker regression reported 324 passed with no skips.
-- **Next action:** Approve focused manual-script lint cleanup or an explicit verification-scope rule; do not claim the full checkout passed.
+- **Next action:** Keep the native full-checkout checks in the regression gate. All six manual scripts also passed under Node 26.14.0.
 - **Related:** DEBT-001.
 
 ### DEF records
@@ -712,7 +711,9 @@ Public exposure should wait for trusted transport identity, phase-safe projectio
 - **Impact:** Players can see zero while the server is still accepting answers. The coordinator and scheduler share the same application clock, and admission, scoring and server-driven progression were verified independently.
 - **Supported M1 demo conditions:** Once it is safe to invalidate process-local sessions and discard in-memory Matches, restart the backend after host resume before serving new Matches. Keep the host awake during play.
 - **Mitigation verification:** Verified after an owner-approved backend-only restart. Compose reported the backend healthy, and two fresh Chromium sessions authenticated over trusted HTTPS. For Match `32bada68-0fc5-4dcf-97d3-e48f067ffd82`, both viewers observed 10s → 9s on questions 1 and 2. All eight samples matched the positive remaining time rounded up from the authorized deadline and browser sample time. Both clients confirmed answers in question 1 and observed the server publish both REVEAL transitions. Reproduce using [the existing browser smoke](../frontend/scripts/lobby-browser-smoke.mjs) with `SMOKE_COUNTDOWN=1`.
-- **Deferred resolution:** Suspend tolerance remains open. Any permanent change requires a separate decision about how suspend affects Match and session lifetimes.
+- **Countdown fix:** A live question snapshot includes remaining milliseconds sampled from the authoritative Match clock at publication. The browser anchors the display to its own monotonic clock at receipt. Neither value changes answer eligibility, scoring or phase transitions.
+- **Verification:** A deterministic client test uses the recorded wall-clock divergence, and the isolated trusted-HTTPS Chromium smoke reproduced a 6,459,000 ms wall-clock offset. Both players saw decreasing countdowns across two questions, confirmed answers and received both server-driven reveals.
+- **Still open:** End-to-end suspend tolerance requires a decision on Match and session lifetimes while either machine is suspended or transport is interrupted. The documented operating conditions still apply.
 
 ## 10. Historical coverage and evidence limitations
 

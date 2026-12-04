@@ -158,7 +158,7 @@ for (const duringShutdown of [false, true]) {
       const coordinator = new MatchCoordinator(clock, scheduler, randomUUID, () => {}, owner);
       const server = createServer({
         auth: testAuth(),
-        lobby: { coordinator, players: { findPlayerById: async () => null } },
+        lobby: { coordinator, clock, players: { findPlayerById: async () => null } },
         completions: owner,
       });
       await server.listen({ host: '127.0.0.1', port: 0 });

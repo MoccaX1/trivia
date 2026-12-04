@@ -65,6 +65,8 @@ export class MatchSession {
   private finish?: () => void;
   readonly connection = signal<'idle' | 'connecting' | 'connected' | 'lost'>('idle');
   readonly matchId = signal<string | undefined>(undefined);
+  private readonly questionDeadline = signal<number | undefined>(undefined);
+  readonly questionDisplayDeadline = this.questionDeadline.asReadonly();
   readonly snapshot = signal<MatchSnapshot | undefined>(undefined);
   readonly intent = signal<Intent | undefined>(undefined);
   readonly feedback = signal('');
@@ -373,6 +375,10 @@ export class MatchSession {
       value.version <= (this.snapshot()?.version ?? 0)
     )
       return;
+    const remainingMs = value.phase === 'QUESTION_OPEN' ? value.state.remainingMs : undefined;
+    this.questionDeadline.set(
+      remainingMs === undefined ? undefined : performance.now() + remainingMs,
+    );
     this.snapshot.set(value);
     const intent = this.intent();
     if (

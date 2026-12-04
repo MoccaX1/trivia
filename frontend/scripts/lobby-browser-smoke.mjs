@@ -29,6 +29,12 @@ const errors = [];
 const snapshots = pages.map(() => []);
 const gameplaySockets = pages.map(() => []);
 for (const [index, page] of pages.entries()) {
+  if (countdownOnly) {
+    await page.addInitScript(() => {
+      const wallNow = Date.now.bind(Date);
+      Date.now = () => wallNow() + 6_459_000;
+    });
+  }
   page.on('pageerror', (e) => errors.push(e.message));
   const record = (payload) => {
     for (const packet of payload.split(String.fromCharCode(30))) {
@@ -181,6 +187,7 @@ async function verifyFullMatch(matchId, players) {
             questionId: question.questionId,
             version: current.version,
             deadlineAt: current.state.deadlineAt,
+            remainingMs: current.state.remainingMs,
           };
         };
         const firstReading = await readTimer();
@@ -192,11 +199,8 @@ async function verifyFullMatch(matchId, players) {
           );
         const assertTimer = (reading) => {
           const seconds = Number(/^Time left: (\d+)s$/.exec(reading.amount)?.[1]);
-          const expected = Math.max(
-            0,
-            Math.ceil((Date.parse(reading.deadlineAt) - reading.browserNow) / 1000),
-          );
-          assert.ok(seconds > 0 && Math.abs(seconds - expected) <= 1, JSON.stringify(reading));
+          const maximum = Math.ceil(reading.remainingMs / 1000);
+          assert.ok(seconds > 0 && seconds <= maximum + 1, JSON.stringify(reading));
           return seconds;
         };
         if (countdownOnly || historyAcceptance) {

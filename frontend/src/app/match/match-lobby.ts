@@ -32,11 +32,11 @@ export class MatchLobby {
     this.standings().find((player) => player.playerId === this.session.player()?.id),
   );
   protected readonly copied = signal('');
-  private readonly now = signal(Date.now());
+  private readonly now = signal(performance.now());
   private readonly deadline = computed(() => {
     const snapshot = this.current();
     return this.match.live() && snapshot?.phase === 'QUESTION_OPEN'
-      ? Date.parse(snapshot.state.deadlineAt)
+      ? this.match.questionDisplayDeadline()
       : undefined;
   });
   protected readonly seconds = computed(() => {
@@ -66,7 +66,7 @@ export class MatchLobby {
     });
     effect((cleanup) => {
       if (this.deadline() === undefined) return;
-      const tick = () => this.now.set(Date.now());
+      const tick = () => this.now.set(performance.now());
       tick();
       const timer = setInterval(tick, 250);
       this.document.addEventListener('visibilitychange', tick);

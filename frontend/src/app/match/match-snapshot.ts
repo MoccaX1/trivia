@@ -34,6 +34,7 @@ export type MatchSnapshot = { matchId: string; version: number } & (
       state: Round & {
         question: Question;
         deadlineAt: string;
+        remainingMs?: number;
         ownSubmission?: { choiceId: string; attemptCount: number; finalAnsweredMs: number };
       };
     }
@@ -129,6 +130,7 @@ export function isMatchSnapshot(value: unknown, viewer: string): value is MatchS
     const own = state['ownSubmission'];
     return (
       deadline(state['deadlineAt']) &&
+      (state['remainingMs'] === undefined || integer(state['remainingMs'], 0, 10_000)) &&
       !('correctChoiceId' in question) &&
       !('ownResult' in state) &&
       (own === undefined ||

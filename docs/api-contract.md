@@ -490,7 +490,9 @@ The Coordinator assigns authoritative answer ingress time. An otherwise valid
 answer at deadline minus 1ms qualifies; one at the exact deadline does not. Client
 timestamps and display countdowns do not affect eligibility. If the timer has not
 run, an overdue answer still rejects; if phase already advanced, the phase check
-can reject first. Do not locally switch phases just because a countdown reaches zero.
+can reject first. Do not locally switch phases just because a countdown reaches zero. Clients use
+monotonic elapsed time since receipt to display `remainingMs`. With an older
+server that omits `remainingMs`, the countdown is unavailable and play continues.
 
 First selection consumes attempt 1. Changing the current choice consumes the next
 attempt, at most 3. This counts **changes**, not globally distinct choice IDs:
@@ -556,7 +558,8 @@ type MatchSnapshot = { matchId: string; version: number } & (
         questionNumber: number; // 1–10
         questionCount: number; // always 10
         question: PublicQuestion;
-        deadlineAt: string; // UTC ISO milliseconds
+        deadlineAt: string; // UTC ISO milliseconds on the authoritative Match clock
+        remainingMs: number; // 0–10,000, sampled on the same clock at publication
         participants: ParticipantScore[];
         ownSubmission?: {
           choiceId: string;

@@ -98,7 +98,7 @@ test('active scoreboard sums resolved facts, preserves ties/gaps, and is reused 
     assert.equal(board[2]!.scoreUnits, BigInt(index + 1) * 59_994_000n);
     assert.equal(board[3]!.scoreUnits, 0n);
     assert.ok(Object.isFrozen(board) && Object.isFrozen(board[0]));
-    const projection = presentMatch(state, profiles, 'd');
+    const projection = presentMatch(state, profiles, 'd', 0);
     assert.ok(projection.phase === 'REVEAL');
     assert.deepEqual(projection.state.ownResult, {
       correct: false,
@@ -124,10 +124,10 @@ test('active scoreboard sums resolved facts, preserves ties/gaps, and is reused 
     matchScoreboard(state).map((e) => e.rank),
     [1, 1, 3, 4],
   );
-  const final = presentMatch(state, profiles, 'a');
+  const final = presentMatch(state, profiles, 'a', 0);
   assert.ok(final.phase === 'FINISHED');
   assert.deepEqual(Object.keys(final.state), ['participants']);
   assert.equal(final.state.participants[0]!.score.scoreUnits, '599970000');
-  assert.throws(() => presentMatch(state, profiles, 'outsider'));
-  assert.throws(() => presentMatch(state, [], 'a'));
+  assert.throws(() => presentMatch(state, profiles, 'outsider', 0));
+  assert.throws(() => presentMatch(state, [], 'a', 0));
 });

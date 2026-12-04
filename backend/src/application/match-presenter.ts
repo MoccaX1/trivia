@@ -26,6 +26,7 @@ export type MatchSnapshot = { matchId: string; version: number } & (
         questionCount: number;
         question: PublicQuestion;
         deadlineAt: string;
+        remainingMs: number;
         participants: ParticipantScore[];
         ownSubmission?: OwnSubmission;
       };
@@ -55,6 +56,7 @@ export function presentMatch(
   match: MatchState,
   profiles: readonly PlayerProfile[],
   viewerId: string,
+  now: number,
 ): MatchSnapshot {
   if (match.phase === 'WAITING' || !match.participants.includes(viewerId))
     throw new TypeError('Active projection requires a participant');
@@ -94,6 +96,7 @@ export function presentMatch(
         questionCount,
         question,
         deadlineAt: new Date(match.currentQuestion.deadlineAt).toISOString(),
+        remainingMs: Math.max(0, Math.min(10_000, match.currentQuestion.deadlineAt - now)),
         participants,
         ...(own
           ? {

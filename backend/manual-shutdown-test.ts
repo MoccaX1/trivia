@@ -9,7 +9,7 @@ class FakeClock implements Clock {
 }
 
 class FakeScheduler implements MatchScheduler {
-  schedule(_deadline: number, _callback: (error?: unknown) => void) {
+  schedule() {
     return () => {};
   }
 }
@@ -39,10 +39,7 @@ const shutdown2 = coordinator.shutdown();
 
 console.log('Same shutdown Promise:', shutdown1 === shutdown2);
 
-const [join] = await Promise.all([
-  pendingJoin,
-  shutdown1,
-]);
+const [join] = await Promise.all([pendingJoin, shutdown1]);
 
 console.log('Pending Join status:', join.outcome.status);
 console.log('Pending Join sequence:', join.receiptSequence);
@@ -57,16 +54,14 @@ console.log('Lookup after shutdown:', lookup.status);
 assert.equal(lookup.status, 'missing');
 
 // New commands must be blocked.
-assert.throws(
-  () => coordinator.create('host', 'after-shutdown'),
-  /Match runtime is closed/,
-);
+assert.throws(() => coordinator.create('host', 'after-shutdown'), /Match runtime is closed/);
 
 assert.throws(
-  () => coordinator.dispatch('player-B', 'join-after-shutdown', {
-    type: 'join',
-    matchId,
-  }),
+  () =>
+    coordinator.dispatch('player-B', 'join-after-shutdown', {
+      type: 'join',
+      matchId,
+    }),
   /Match runtime is closed/,
 );
 

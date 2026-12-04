@@ -27,27 +27,20 @@ class FakeScheduler implements MatchScheduler {
   }
 }
 
-const questions: readonly PrivateQuestion[] = Array.from(
-  { length: 10 },
-  (_, i) => ({
-    id: `q${i}`,
-    text: `Question ${i}`,
-    choices: [
-      { id: 'a', text: 'A' },
-      { id: 'b', text: 'B' },
-    ],
-    correctChoiceId: 'b',
-  }),
-);
+const questions: readonly PrivateQuestion[] = Array.from({ length: 10 }, (_, i) => ({
+  id: `q${i}`,
+  text: `Question ${i}`,
+  choices: [
+    { id: 'a', text: 'A' },
+    { id: 'b', text: 'B' },
+  ],
+  correctChoiceId: 'b',
+}));
 
 const clock = new FakeClock();
 const scheduler = new FakeScheduler();
 
-const coordinator = new MatchCoordinator(
-  clock,
-  scheduler,
-  () => 'stale-timer-match',
-);
+const coordinator = new MatchCoordinator(clock, scheduler, () => 'stale-timer-match');
 
 function snapshot() {
   const result = coordinator.lookup('stale-timer-match');
