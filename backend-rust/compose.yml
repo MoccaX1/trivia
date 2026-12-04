@@ -1,0 +1,7 @@
+services:
+  prototype:
+    build: .
+    environment:
+      APP_URL: https://127.0.0.1
+    ports:
+      - "127.0.0.1::3000"

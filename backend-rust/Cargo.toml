@@ -1,0 +1,12 @@
+[package]
+name = "trivia-rust-prototype"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[dependencies]
+laravel-rust = { version = "=0.2.0", default-features = false }
+serde_json = "=1.0.150"
+socketioxide = "=0.18.9"
+tokio = { version = "=1.52.3", features = ["macros", "net", "rt-multi-thread", "signal"] }

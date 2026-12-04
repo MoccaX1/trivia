@@ -9,6 +9,11 @@
         "angular_language_server_path": "frontend/node_modules/@angular/language-server",
         "max_ts_server_memory": 8192
       }
+    },
+    "rust-analyzer": {
+      "initialization_options": {
+        "linkedProjects": ["backend-rust/Cargo.toml"]
+      }
     }
   },
   "languages": {
