@@ -1,3 +1,5 @@
+mod fixture;
+
 use std::io;
 
 use laravel::{
@@ -41,6 +43,12 @@ async fn main() -> io::Result<()> {
         io.ns("/diagnostics", |socket: SocketRef| async move {
             socket.on("diag:echo", diagnostic_echo);
         });
+    }
+
+    if std::env::var("TRIVIA_PLAYABLE_FIXTURE").as_deref() == Ok("1")
+        && matches!(std::env::var("APP_ENV").as_deref(), Ok("local" | "testing"))
+    {
+        fixture::install(&io);
     }
 
     let router = app

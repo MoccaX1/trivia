@@ -6,7 +6,7 @@ The application boots Laravel and uses its public `Application::into_router` API
 mount the socketioxide Tower service through Axum’s `route_service`. The HTTPS test
 terminates TLS outside the application and forwards both paths to that listener.
 
-The only Socket.IO command is a `JoinMatch` fixture. A valid envelope returns a
+The default namespace supports a `JoinMatch` probe. A valid envelope returns a
 native callback ACK with `status: "rejected"` and `error.code: "MATCH_NOT_FOUND"`
 without a version field. Invalid envelopes with a decoded JSON argument return
 `INVALID_REQUEST`. This probe covers the wire protocol and ACK shape. Browser
@@ -71,3 +71,55 @@ the installed Socket.IO client version is 4.8.4.
 [Laravel routing guide](https://github.com/laravel/rust-framework/blob/0.x/docs/routing.md) ·
 [Laravel application API](https://docs.rs/laravel-rust/latest/laravel/foundation/struct.Application.html) ·
 [Socketioxide API](https://docs.rs/socketioxide/0.18.9/socketioxide/)
+
+## Playable first-question fixture
+
+The fixture is available only with `TRIVIA_PLAYABLE_FIXTURE=1` and
+`APP_ENV=local` or `testing`. It uses the Socket.IO namespace `/fixture`
+on the usual `/socket.io/` path. The diagnostics flag is independent.
+Each connection plays its own copy of `fixture-match` as Fixture Player. The
+server provides a Fixture Host and opens the first demo question after a
+successful `JoinMatch` ACK and `LobbySnapshot`.
+
+Send `SubmitAnswer` with the same command envelope and native ACK as the
+TypeScript gateway. Use the `questionId` and `choiceId` values in the
+`QUESTION_OPEN` snapshot. The fixture uses server time for `remainingMs` and
+answer admission. At the deadline it emits a `MatchSnapshot` in `REVEAL`
+with the current correct choice, the player's award and standings. It stops
+at that reveal. The wire reports ten questions to match the real demo
+contract. The fixture does not run questions 2–10, finish a match, share
+matches between connections, authenticate players, or write History. Use a
+loopback-only disposable project. The normal diagnostics frontend does not
+open this namespace.
+
+From the repository root, replay four deterministic timelines from the
+TypeScript gateway through the Rust fixture with a controlled clock:
+
+```sh
+transcript="$(mktemp /tmp/trivia-fixture.XXXXXX)"
+(cd backend && NODE_ENV=test node --import tsx ../backend-rust/tests/fixture-oracle.mjs) > "$transcript"
+docker build --target build -t trivia-rust-fixture-build backend-rust
+docker run --rm --network none \
+  --mount "type=bind,src=$transcript,dst=/transcript.json,readonly" \
+  -e TRIVIA_PARITY_TRANSCRIPT=/transcript.json trivia-rust-fixture-build \
+  cargo test --locked --offline replay_typescript_gateway -- --ignored
+```
+
+The oracle opens real ephemeral TypeScript Socket.IO listeners with in-memory
+fixture identities. It starts the real ten-question match as host and records
+only the participant's first question through reveal. Rust compares full
+snapshot and native ACK payloads, including exclusive deadline behavior,
+attempt changes and limits, no-ops and replays, private fields, and exact
+integer awards. This replay uses no wall-clock delays.
+
+To test the Rust transport and real reveal timer from the repository root:
+
+```sh
+docker compose -p trivia-rust-playable -f compose.backend-rust.yml build
+container="$(docker compose -p trivia-rust-playable -f compose.backend-rust.yml run \
+  --rm -d --service-ports -e APP_ENV=local -e TRIVIA_PLAYABLE_FIXTURE=1 prototype)"
+endpoint="$(docker port "$container" 3000/tcp)"
+TRIVIA_RUST_PORT="${endpoint##*:}" node --test backend-rust/tests/playable-fixture.test.mjs
+docker stop "$container"
+docker compose -p trivia-rust-playable -f compose.backend-rust.yml down
+```

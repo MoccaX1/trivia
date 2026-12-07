@@ -3350,6 +3350,7 @@ dependencies = [
 name = "trivia-rust-prototype"
 version = "0.1.0"
 dependencies = [
+ "jiff 0.2.46",
  "laravel-rust",
  "serde_json",
  "socketioxide",
