@@ -18,6 +18,22 @@ try {
   assert.deepEqual(rustRequests, []);
 
   await page.goto(origin + '/dev/diagnostics');
+  const versionRows = page.getByRole('region', { name: 'Version information' });
+  const angularVersion = versionRows.getByRole('row', { name: /^Angular bundle/ });
+  const typescriptVersion = versionRows.getByRole('row', { name: /^TypeScript API/ });
+  const rustVersion = versionRows.getByRole('row', { name: /^Rust API/ });
+  await expect(angularVersion.getByRole('cell').nth(1)).toHaveText(
+    process.env.TRIVIA_EXPECT_ANGULAR_BUILD_ID ?? 'Unstamped',
+  );
+  if (process.env.TRIVIA_EXPECT_TYPESCRIPT_BUILD_ID)
+    await expect(typescriptVersion.getByRole('cell').nth(1)).toHaveText(
+      process.env.TRIVIA_EXPECT_TYPESCRIPT_BUILD_ID,
+    );
+  await expect(rustVersion.getByRole('cell').nth(2)).toHaveText(/^\d{4}-.*Z$/);
+  if (process.env.TRIVIA_EXPECT_RUST_BUILD_ID)
+    await expect(rustVersion.getByRole('cell').nth(1)).toHaveText(
+      process.env.TRIVIA_EXPECT_RUST_BUILD_ID,
+    );
   const typescript = page.getByRole('region', { name: 'TypeScript' });
   const rust = page.getByRole('region', { name: 'Rust' });
   const passed = async (panel) => {
@@ -29,9 +45,18 @@ try {
   await page.getByRole('button', { name: 'Run both' }).click();
   await Promise.all([passed(typescript), passed(rust)]);
 
+  await page.route('**/dev-backends/rust/version', (route) =>
+    route.fulfill({ json: { buildId: 'invalid' } }),
+  );
+  await rust.getByRole('button', { name: 'Run Rust' }).click();
+  await expect(rustVersion.getByText('Unavailable')).toBeVisible();
+  await passed(rust);
+  await page.unroute('**/dev-backends/rust/version');
+
   await page.route('**/dev-backends/rust/**', (route) => route.abort('connectionrefused'));
   await page.getByRole('button', { name: 'Run both' }).click();
   await expect(rust.getByText(/^Error:/)).toBeVisible();
+  await expect(rustVersion.getByText('Unavailable')).toBeVisible();
   await expect(rust.getByText('Skipped · no connection')).toBeVisible();
   await passed(typescript);
   await page.unroute('**/dev-backends/rust/**');

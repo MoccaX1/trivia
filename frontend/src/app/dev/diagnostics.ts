@@ -1,6 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { io } from 'socket.io-client';
+import { frontendBuild, isBuildInformation, type BuildInformation } from './build-information.js';
 
 interface Echo {
   requestId: string;
@@ -47,6 +48,8 @@ function panel(id: 'typescript' | 'rust', label: string) {
     id,
     label,
     running: signal(false),
+    versionRequest: 0,
+    version: signal<BuildInformation | 'Loading…' | 'Unavailable'>('Loading…'),
     health: signal('Ready'),
     socket: signal('Ready'),
     upgrade: signal('Ready'),
@@ -57,9 +60,51 @@ function panel(id: 'typescript' | 'rust', label: string) {
 @Component({
   selector: 'app-diagnostics',
   imports: [RouterLink],
+  styles: [
+    `
+      table {
+        width: 100%;
+        table-layout: fixed;
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+    `,
+  ],
   template: `
     <h1>Backend diagnostics</h1>
     <p><a routerLink="/login">Back to sign in</a></p>
+    <section aria-labelledby="version-title">
+      <h2 id="version-title">Version information</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Component</th>
+            <th scope="col">Version</th>
+            <th scope="col">Build ID</th>
+            <th scope="col">Built at (UTC)</th>
+            <th scope="col">Git</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of versionRows(); track row.label) {
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              @if (asBuild(row.info); as info) {
+                <td>{{ info.version }}</td>
+                <td>{{ info.buildId ?? 'Unstamped' }}</td>
+                <td>{{ info.builtAt ?? 'Unknown' }}</td>
+                <td>
+                  {{ info.gitSha ?? 'Unknown SHA' }} ·
+                  {{ info.dirty === null ? 'unknown state' : info.dirty ? 'dirty' : 'clean' }}
+                </td>
+              } @else {
+                <td colspan="4">{{ row.info }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
     <button type="button" (click)="runBoth()" [disabled]="panels.some(isRunning)">Run both</button>
     @for (target of panels; track target.id) {
       <section [attr.aria-label]="target.label">
@@ -87,9 +132,49 @@ export class Diagnostics {
   private readonly active = new Set<AbortController>();
 
   constructor() {
+    const initial = new AbortController();
+    this.active.add(initial);
+    void Promise.all(this.panels.map((target) => this.loadVersion(target, initial.signal))).finally(
+      () => this.active.delete(initial),
+    );
     inject(DestroyRef).onDestroy(() => {
       for (const controller of this.active) controller.abort();
     });
+  }
+
+  protected asBuild(info: BuildInformation | string): BuildInformation | undefined {
+    return typeof info === 'string' ? undefined : info;
+  }
+
+  protected versionRows() {
+    return [
+      { label: 'Angular bundle', info: frontendBuild },
+      ...this.panels.map((target) => ({ label: target.label + ' API', info: target.version() })),
+    ];
+  }
+
+  private async loadVersion(target: ReturnType<typeof panel>, signal: AbortSignal): Promise<void> {
+    const request = ++target.versionRequest;
+    const publish = (value: BuildInformation | 'Unavailable') => {
+      if (target.versionRequest === request && !signal.aborted) target.version.set(value);
+    };
+    target.version.set('Loading…');
+    try {
+      const response = await fetch('/dev-backends/' + target.id + '/version', {
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        publish('Unavailable');
+        return;
+      }
+      const value: unknown = await response.json();
+      publish(isBuildInformation(value) ? value : 'Unavailable');
+    } catch {
+      publish('Unavailable');
+    }
   }
 
   protected runBoth(): void {
@@ -106,6 +191,7 @@ export class Diagnostics {
     const controller = new AbortController();
     this.active.add(controller);
     const path = '/dev-backends/' + target.id;
+    const version = this.loadVersion(target, controller.signal);
     const healthStart = performance.now();
     const health = fetch(path + '/health', {
       credentials: 'omit',
@@ -186,7 +272,7 @@ export class Diagnostics {
     } finally {
       socket.disconnect();
       socket.removeAllListeners();
-      await health;
+      await Promise.all([health, version]);
       this.active.delete(controller);
       target.running.set(false);
     }

@@ -1,0 +1,25 @@
+services:
+  backend:
+    environment:
+      NODE_ENV: development
+      TRIVIA_DEV_BACKENDS: "1"
+
+  frontend:
+    environment:
+      TRIVIA_DEV_BACKENDS: "1"
+      TRIVIA_PROXY_TARGET: http://backend:3000
+      TRIVIA_RUST_PROXY_TARGET: http://rust:3000
+
+  rust:
+    extends:
+      file: compose.backend-rust.yml
+      service: prototype
+    environment:
+      APP_ENV: local
+      APP_URL: https://localhost
+      TRIVIA_DEV_BACKENDS: "1"
+    ports: !reset []
+    networks:
+      frontend_proxy:
+        # Keep the frontend's trusted .2 and the backend's .3 available during startup.
+        ipv4_address: 172.30.47.4

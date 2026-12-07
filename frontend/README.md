@@ -464,16 +464,24 @@ and History. Selection applies only to the current SPA session. The diagnostics
 page at `/dev/diagnostics` always probes both named targets independently and
 uses no account credentials. Both servers require explicit diagnostics opt-in.
 
+For the standard Docker development stack, run `./scripts/dev up` from the
+repository root and open `https://localhost:4200/dev/diagnostics`. The diagnostics
+overlay enables both probes and reaches Rust over internal DNS. It can recreate
+existing dev containers to apply the settings. Use `./scripts/dev up --build`
+to rebuild the images and `./scripts/dev logs -f` to follow output.
+
+For a separate host-run frontend and isolated backends, use the setup below.
+
 From the repository root, start the Rust backend in a disposable Docker project:
 
 ```sh
-docker compose -p trivia-diag-rust -f backend-rust/compose.yml build
-docker compose -p trivia-diag-rust -f backend-rust/compose.yml run --rm --service-ports \
-  -e APP_ENV=local -e APP_URL=https://localhost -e TRIVIA_DEV_BACKENDS=1 prototype
+TRIVIA_RUST_APP_ENV=local TRIVIA_RUST_APP_URL=https://localhost TRIVIA_DEV_BACKENDS=1 \
+  docker compose -p trivia-diag-rust -f compose.backend-rust.yml up -d --build
+docker compose -p trivia-diag-rust -f compose.backend-rust.yml port prototype 3000
 ```
 
-In another terminal, find the published Rust port with
-`docker ps --filter label=com.docker.compose.project=trivia-diag-rust`. For a
+Use the port printed above as `RUST_PORT`. The Rust host in `TRIVIA_RUST_APP_URL`
+matches the hostname Chrome uses for the frontend HTTPS origin. For a
 diagnostics-only TypeScript backend without a database, from `backend/` run:
 
 ```sh
@@ -502,3 +510,31 @@ both healthy backends, simulates an unreachable Rust target, and blocks the
 Rust WebSocket upgrade while leaving polling available. Run
 `node --import tsx --test tests/diagnostics.test.ts` from `backend/` for
 the TypeScript runtime gate and echo validation.
+
+### Inspect artifact versions
+
+The diagnostics page displays the version of the executing Angular bundle and
+the artifact reported by each running API. Compare each component's displayed
+build ID with that component's expected CI or deploy ID. Build timestamps show
+when the artifacts were built. They do not establish which deployment is current.
+
+`npm run build` stamps the Angular bundle and the TypeScript output. Rust stamps
+the executable when Cargo compiles it. Restarting a process from the same artifact
+keeps its stamp. Angular's dev server and the TypeScript source/watch process show
+the package version with an unstamped build ID. Docker builds without Git context
+show unknown Git metadata unless CI supplies it.
+
+Set `TRIVIA_BUILD_ID`, `TRIVIA_GIT_SHA`, and `TRIVIA_GIT_DIRTY` (the last one is
+`true` or `false`) at build time if CI supplies them. Pass them as `--build-arg`
+values for Docker. Separate local builds get unique IDs. An incremental Cargo build
+or cached Docker layer can reuse an existing artifact and its ID. To force a fresh
+artifact, use a fresh Cargo target directory or Docker `--no-cache`.
+
+To preview the stamped Angular diagnostics bundle on the isolated dev origin, run
+`npm run build -- --configuration development,dev-backends` from `frontend/`.
+Use the proxy environment variables from the setup above with
+`node scripts/dev-server.mjs --diagnostics-preview` in place of
+`npm run start:demo`. For the TypeScript diagnostics-only instance, run
+`npm run build` from `backend/` and import `./dist/transport/server.js` in the
+launcher instead of the TypeScript source. The same opt-in environment flags
+gate both API version endpoints.

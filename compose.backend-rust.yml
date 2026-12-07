@@ -1,0 +1,16 @@
+name: trivia-rust
+
+services:
+  prototype:
+    build:
+      context: ./backend-rust
+      args:
+        TRIVIA_BUILD_ID: ${TRIVIA_BUILD_ID:-}
+        TRIVIA_GIT_SHA: ${TRIVIA_GIT_SHA:-}
+        TRIVIA_GIT_DIRTY: ${TRIVIA_GIT_DIRTY:-}
+    environment:
+      APP_ENV: ${TRIVIA_RUST_APP_ENV:-production}
+      APP_URL: ${TRIVIA_RUST_APP_URL:-http://127.0.0.1}
+      TRIVIA_DEV_BACKENDS: ${TRIVIA_DEV_BACKENDS:-0}
+    ports:
+      - "127.0.0.1::3000"

@@ -11,6 +11,9 @@ COPY scripts ./scripts
 CMD ["npm", "run", "dev"]
 
 FROM development AS build
+ARG TRIVIA_BUILD_ID
+ARG TRIVIA_GIT_SHA
+ARG TRIVIA_GIT_DIRTY
 RUN npm run build
 
 FROM node:26.14.0-bookworm-slim AS runtime

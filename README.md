@@ -45,6 +45,30 @@ Run `cd frontend && npm run check` and `cd backend && npm run test:docker`
 from the repository root in separate shells. The latter requires the isolated
 `trivia_test` setup below.
 
+## Run both backends for diagnostics
+
+After the [local HTTPS setup](frontend/README.md#local-development), run from the
+repository root:
+
+```sh
+./scripts/dev up
+./scripts/dev up --build
+./scripts/dev logs -f
+```
+
+Open `https://localhost:4200/dev/diagnostics`. Plain `up` reuses existing images
+when available. Use `up --build` after changing backend code or on first use if
+existing images predate diagnostics. Compose can recreate containers in the
+existing development project to apply these settings. This can interrupt active
+Matches and invalidate sessions.
+
+The launcher uses `backend/.env`, the same project name and trusted proxy as the
+normal development command, and accepts `COMPOSE_PROJECT_NAME` or
+`./scripts/dev -p PROJECT up` if you already use a custom project name. A
+parallel test stack needs its own ports and proxy subnet. Rust is reachable only
+inside the Compose network. See the [diagnostics setup](frontend/README.md#development-backend-selector-and-diagnostics)
+for backend behavior and build IDs.
+
 ## Design authority
 
 Read [system-design.md](docs/system-design.md) first, followed by
@@ -84,6 +108,10 @@ ongoing database readiness. Compose waits for PostgreSQL's `pg_isready` check;
 the backend also executes `SELECT 1` before listening. Both services have health
 checks. Local ports bind to loopback; backend listens on `0.0.0.0` inside its
 container. The runtime image runs as the unprivileged `node` user.
+
+To start the separate Laravel for Rust prototype from the repository root, run
+`docker compose -f compose.backend-rust.yml up -d --build`. Docker assigns it
+an available loopback port. [Rust prototype setup and diagnostics](backend-rust/README.md#start-the-standalone-prototype)
 
 `DATABASE_URL` is the backend's only database configuration source. It must include
 username, nonempty password, host, and database; port defaults explicitly to 5432.

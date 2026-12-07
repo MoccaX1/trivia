@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd -- "$repo"
+
+compose=(
+  docker compose --env-file backend/.env
+  -f compose.backend.yml -f compose.frontend.yml -f compose.diagnostics.yml
+)
+
+case "${1:-}" in
+  -p|--project-name)
+    if [[ $# -lt 3 || -z "$2" ]]; then
+      echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|logs|config}' >&2
+      exit 2
+    fi
+    compose+=("$1" "$2")
+    shift 2
+    ;;
+  --project-name=*)
+    compose+=("$1")
+    shift
+    ;;
+esac
+
+case "${1:-}" in
+  up)
+    shift
+    exec "${compose[@]}" up -d "$@"
+    ;;
+  logs|config)
+    exec "${compose[@]}" "$@"
+    ;;
+  *)
+    echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|logs|config}' >&2
+    exit 2
+    ;;
+esac

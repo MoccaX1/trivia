@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import Fastify, { LogController } from 'fastify';
 import type { Writable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -126,6 +127,29 @@ export function createServer({
     });
   });
   // Close both Engine.IO listeners before Fastify drains upgraded connections.
+  if (diagnostics) {
+    const packageInfo = JSON.parse(
+      readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+    ) as { version: string };
+    let info: unknown = {
+      version: packageInfo.version,
+      buildId: null,
+      builtAt: null,
+      gitSha: null,
+      dirty: null,
+    };
+    try {
+      info = JSON.parse(
+        readFileSync(new URL('../build-info.json', import.meta.url), 'utf8'),
+      ) as unknown;
+    } catch (error) {
+      if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+    }
+    http.get('/version', async (_request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return info;
+    });
+  }
   const realtimeCloseListeners = http.server
     .listeners('close')
     .filter((listener) => !existingCloseListeners.has(listener)) as Array<() => void>;

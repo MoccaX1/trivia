@@ -2,7 +2,7 @@ use std::io;
 
 use laravel::{
     Application,
-    axum::{self, Json},
+    axum::{self, Json, http::header::CACHE_CONTROL},
 };
 use serde_json::{Value, json};
 use socketioxide::{
@@ -16,10 +16,15 @@ use tokio::{
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
+    let diagnostics = std::env::var("TRIVIA_DEV_BACKENDS").as_deref() == Ok("1")
+        && matches!(std::env::var("APP_ENV").as_deref(), Ok("local" | "testing"));
     let app = Application::configure()
-        .with_routing(|routing, _| {
-            routing.routes(|route| {
+        .with_routing(move |routing, _| {
+            routing.routes(move |route| {
                 route.get("/health", health);
+                if diagnostics {
+                    route.get("/version", version);
+                }
             });
         })
         .create();
@@ -32,9 +37,7 @@ async fn main() -> io::Result<()> {
         socket.on("JoinMatch", join_match);
     });
 
-    if std::env::var("TRIVIA_DEV_BACKENDS").as_deref() == Ok("1")
-        && matches!(std::env::var("APP_ENV").as_deref(), Ok("local" | "testing"))
-    {
+    if diagnostics {
         io.ns("/diagnostics", |socket: SocketRef| async move {
             socket.on("diag:echo", diagnostic_echo);
         });
@@ -59,6 +62,19 @@ async fn main() -> io::Result<()> {
 
 async fn health() -> Json<Value> {
     Json(json!({ "status": "ok" }))
+}
+
+async fn version() -> ([(axum::http::HeaderName, &'static str); 1], Json<Value>) {
+    (
+        [(CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "buildId": env!("TRIVIA_ARTIFACT_ID"),
+            "builtAt": env!("TRIVIA_ARTIFACT_TIME"),
+            "gitSha": option_env!("TRIVIA_ARTIFACT_SHA"),
+            "dirty": option_env!("TRIVIA_ARTIFACT_DIRTY").map(|value| value == "true"),
+        })),
+    )
 }
 
 fn join_ack(command: &Value) -> Value {

@@ -10,6 +10,9 @@ ENV NG_CLI_ANALYTICS=false
 CMD ["node", "scripts/dev-server.mjs"]
 
 FROM development AS build
+ARG TRIVIA_BUILD_ID
+ARG TRIVIA_GIT_SHA
+ARG TRIVIA_GIT_DIRTY
 RUN npm run build
 
 FROM development AS browser

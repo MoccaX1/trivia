@@ -14,6 +14,29 @@ Origin checks, cookies, authentication, logout, snapshots, gameplay, and persist
 are outside its scope. The Angular app requires authentication before opening its
 socket, so the test exercises the same client package from Node.js.
 
+## Start the standalone prototype
+
+From the repository root, use Docker Compose v2.20 or later:
+
+```sh
+docker compose -f compose.backend-rust.yml up -d --build
+docker compose -f compose.backend-rust.yml port prototype 3000
+```
+
+The default project is `trivia-rust`. Docker publishes an available port on
+`127.0.0.1`. Send `GET /health` to the printed HTTP address and use that same
+address for Socket.IO. Stop the prototype with
+`docker compose -f compose.backend-rust.yml down`.
+
+The [frontend diagnostics setup](../frontend/README.md#development-backend-selector-and-diagnostics)
+shows how to enable `/version` and `diag:echo` and connect the existing HTTPS
+frontend. The Compose build accepts `TRIVIA_BUILD_ID`, `TRIVIA_GIT_SHA`, and
+`TRIVIA_GIT_DIRTY` from the shell or via `build --build-arg`. A cached artifact
+keeps its existing build ID.
+
+The older `-f backend-rust/compose.yml` command uses the same service definition
+and retains its `backend-rust` default project name.
+
 ## Run the checks
 
 From the repository root, with Docker Compose, Node.js 26.14.0, OpenSSL, and the
@@ -23,7 +46,7 @@ existing frontend dependencies installed:
 (
   set -eu
   project="trivia-rust-probe-$$"
-  compose() { docker compose -p "$project" -f backend-rust/compose.yml "$@"; }
+  compose() { docker compose -p "$project" -f compose.backend-rust.yml "$@"; }
   trap 'compose down' EXIT
   compose up --build -d
   endpoint="$(compose port prototype 3000)"

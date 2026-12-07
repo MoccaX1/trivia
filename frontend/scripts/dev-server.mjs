@@ -15,8 +15,9 @@ const angular = httpProxy.createProxyServer({
   ws: true,
 });
 backendOptions.configure(backend);
-const preview = process.argv[2] === '--production-preview';
-const diagnosticsEnabled = !preview && process.env.TRIVIA_DEV_BACKENDS === '1';
+const productionPreview = process.argv[2] === '--production-preview';
+const preview = productionPreview || process.argv[2] === '--diagnostics-preview';
+const diagnosticsEnabled = !productionPreview && process.env.TRIVIA_DEV_BACKENDS === '1';
 const rust = httpProxy.createProxyServer({
   target: process.env.TRIVIA_RUST_PROXY_TARGET ?? 'http://rust:3000',
   ws: true,
@@ -34,14 +35,15 @@ function destination(request) {
   // Decode for routing only. Forward the original URL unchanged to the backend.
   const path = decodeURI((request.url ?? '/').split('?')[0]);
   const probe =
-    diagnosticsEnabled && /^\/dev-backends\/(typescript|rust)\/(health|socket\.io\/)$/.exec(path);
+    diagnosticsEnabled &&
+    /^\/dev-backends\/(typescript|rust)\/(health|version|socket\.io\/)$/.exec(path);
   if (probe) {
     const [, target, endpoint] = probe;
     const query = request.url.slice(
       request.url.indexOf('?') === -1 ? request.url.length : request.url.indexOf('?'),
     );
     request.url =
-      (target === 'typescript' && endpoint !== 'health' ? '/diag/' : '/') + endpoint + query;
+      (target === 'typescript' && endpoint === 'socket.io/' ? '/diag/' : '/') + endpoint + query;
     delete request.headers.cookie;
     delete request.headers.authorization;
     return target === 'typescript' ? backend : rust;

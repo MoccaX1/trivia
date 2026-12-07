@@ -12,6 +12,15 @@ test('diagnostic echo is opt-in and restricted to development and test', async (
     process.env.NODE_ENV = environment;
     process.env.TRIVIA_DEV_BACKENDS = flag;
     const server = createServer();
+    const response = await server.inject('/version');
+    assert.equal(response.statusCode, enabled ? 200 : 404);
+    if (enabled) {
+      assert.equal(response.headers['cache-control'], 'no-store');
+      const info = response.json();
+      assert.equal(typeof info.version, 'string');
+      assert.equal(info.buildId, null);
+      assert.equal(info.builtAt, null);
+    }
     const origin = await server.listen({ port: 0, host: '127.0.0.1' });
     const socket = io(origin + '/diagnostics', {
       path: '/diag/socket.io',

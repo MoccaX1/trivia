@@ -1,7 +1,5 @@
-services:
-  prototype:
-    build: .
-    environment:
-      APP_URL: https://127.0.0.1
-    ports:
-      - "127.0.0.1::3000"
+# Compatibility entry point. The service is defined at the repository root.
+name: backend-rust
+
+include:
+  - ../compose.backend-rust.yml
