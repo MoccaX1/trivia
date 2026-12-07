@@ -14,9 +14,11 @@ export const authenticated: CanActivateFn = async (_route, navigation) => {
   );
 };
 
-export const publicEntry: CanActivateFn = async () => {
+export const publicEntry: CanActivateFn = async (route) => {
   const session = inject(Session);
   const router = inject(Router);
+  if (route.routeConfig?.path === 'register' && session.backend() === 'rust')
+    return router.createUrlTree(['/login']);
   await session.ensureChecked();
   return session.state().status !== 'authenticated' || router.createUrlTree(['/play']);
 };

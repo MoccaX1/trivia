@@ -8,9 +8,20 @@ import configuration from '../proxy.conf.mjs';
 // backend paths reach Fastify directly, without adding a separate Docker service.
 const [[, backendOptions]] = Object.entries(configuration);
 const backend = httpProxy.createProxyServer(backendOptions);
-const angular = httpProxy.createProxyServer({ target: 'http://127.0.0.1:4201', ws: true });
+const angularPort = Number(process.env.TRIVIA_ANGULAR_PORT ?? 4201);
+const httpsPort = Number(process.env.TRIVIA_HTTPS_PORT ?? 4200);
+const angular = httpProxy.createProxyServer({
+  target: `http://127.0.0.1:${angularPort}`,
+  ws: true,
+});
 backendOptions.configure(backend);
-for (const proxy of [backend, angular]) {
+const preview = process.argv[2] === '--production-preview';
+const diagnosticsEnabled = !preview && process.env.TRIVIA_DEV_BACKENDS === '1';
+const rust = httpProxy.createProxyServer({
+  target: process.env.TRIVIA_RUST_PROXY_TARGET ?? 'http://rust:3000',
+  ws: true,
+});
+for (const proxy of [backend, angular, rust]) {
   proxy.on('error', (_error, _request, response) => {
     if ('writeHead' in response && !response.headersSent) {
       response.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -19,9 +30,22 @@ for (const proxy of [backend, angular]) {
   });
 }
 
-function destination(url = '/') {
+function destination(request) {
   // Decode for routing only. Forward the original URL unchanged to the backend.
-  const path = decodeURI(url.split('?')[0]);
+  const path = decodeURI((request.url ?? '/').split('?')[0]);
+  const probe =
+    diagnosticsEnabled && /^\/dev-backends\/(typescript|rust)\/(health|socket\.io\/)$/.exec(path);
+  if (probe) {
+    const [, target, endpoint] = probe;
+    const query = request.url.slice(
+      request.url.indexOf('?') === -1 ? request.url.length : request.url.indexOf('?'),
+    );
+    request.url =
+      (target === 'typescript' && endpoint !== 'health' ? '/diag/' : '/') + endpoint + query;
+    delete request.headers.cookie;
+    delete request.headers.authorization;
+    return target === 'typescript' ? backend : rust;
+  }
   return /^\/(auth|history|socket\.io)(\/|$)/.test(path) ? backend : angular;
 }
 
@@ -32,7 +56,7 @@ const server = createServer(
   },
   (request, response) => {
     try {
-      destination(request.url).web(request, response);
+      destination(request).web(request, response);
     } catch (error) {
       if (!(error instanceof URIError)) throw error;
       response.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -42,12 +66,11 @@ const server = createServer(
 );
 server.on('upgrade', (request, socket, head) => {
   try {
-    destination(request.url).ws(request, socket, head);
+    destination(request).ws(request, socket, head);
   } catch {
     socket.destroy();
   }
 });
-const preview = process.argv[2] === '--production-preview';
 const child = spawn(
   process.execPath,
   preview
@@ -57,7 +80,7 @@ const child = spawn(
         '--host',
         '127.0.0.1',
         '--port',
-        '4201',
+        String(angularPort),
         '--strictPort',
         '--outDir',
         'dist/trivia/browser',
@@ -68,13 +91,14 @@ const child = spawn(
         '--host',
         '127.0.0.1',
         '--port',
-        '4201',
+        String(angularPort),
+        ...(diagnosticsEnabled ? ['--configuration', 'dev-backends'] : []),
         ...process.argv.slice(2),
       ],
   { stdio: 'inherit' },
 );
-server.listen(4200, '0.0.0.0', () =>
-  console.log('Trivia development HTTPS: https://localhost:4200'),
+server.listen(httpsPort, process.env.TRIVIA_HTTPS_HOST ?? '0.0.0.0', () =>
+  console.log(`Trivia development HTTPS: https://localhost:${httpsPort}`),
 );
 let stopping = false;
 function stop() {
@@ -85,6 +109,7 @@ function stop() {
   server.closeAllConnections();
   backend.close();
   angular.close();
+  rust.close();
 }
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);
 child.once('exit', (code) => {

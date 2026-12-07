@@ -32,6 +32,14 @@ async fn main() -> io::Result<()> {
         socket.on("JoinMatch", join_match);
     });
 
+    if std::env::var("TRIVIA_DEV_BACKENDS").as_deref() == Ok("1")
+        && matches!(std::env::var("APP_ENV").as_deref(), Ok("local" | "testing"))
+    {
+        io.ns("/diagnostics", |socket: SocketRef| async move {
+            socket.on("diag:echo", diagnostic_echo);
+        });
+    }
+
     let router = app
         .into_router()
         .route_service("/socket.io/", socket_service);
@@ -86,6 +94,30 @@ fn join_ack(command: &Value) -> Value {
 async fn join_match(Data(command): Data<Value>, ack: AckSender) {
     if let Err(error) = ack.send(&join_ack(&command)) {
         eprintln!("Socket.IO acknowledgement failed: {error}");
+    }
+}
+
+async fn diagnostic_echo(Data(value): Data<Value>, ack: AckSender) {
+    let Some(fields) = value.as_object().filter(|fields| fields.len() == 2) else {
+        return;
+    };
+    let (Some(request_id), Some(payload)) = (
+        fields.get("requestId").and_then(Value::as_str),
+        fields.get("payload").and_then(Value::as_str),
+    ) else {
+        return;
+    };
+    if (1..=64).contains(&request_id.len())
+        && request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && (1..=64).contains(&payload.len())
+        && payload
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b' '))
+        && let Err(error) = ack.send(&value)
+    {
+        eprintln!("Diagnostic acknowledgement failed: {error}");
     }
 }
 

@@ -455,3 +455,50 @@ verified no canonical conflicts/invalid usernames, and applied accepted migratio
 registration migration or persistent-volume reset was needed. Disposable test accounts/database/credential
 files are removed after verification, and the original runtime database connection
 was restored for that verification.
+
+## Development backend selector and diagnostics
+
+Use a separate loopback HTTPS origin and isolated backends. The selector starts
+on TypeScript on each reload. Rust mode disables sign-in, registration, gameplay,
+and History. Selection applies only to the current SPA session. The diagnostics
+page at `/dev/diagnostics` always probes both named targets independently and
+uses no account credentials. Both servers require explicit diagnostics opt-in.
+
+From the repository root, start the Rust backend in a disposable Docker project:
+
+```sh
+docker compose -p trivia-diag-rust -f backend-rust/compose.yml build
+docker compose -p trivia-diag-rust -f backend-rust/compose.yml run --rm --service-ports \
+  -e APP_ENV=local -e APP_URL=https://localhost -e TRIVIA_DEV_BACKENDS=1 prototype
+```
+
+In another terminal, find the published Rust port with
+`docker ps --filter label=com.docker.compose.project=trivia-diag-rust`. For a
+diagnostics-only TypeScript backend without a database, from `backend/` run:
+
+```sh
+NODE_ENV=test TRIVIA_DEV_BACKENDS=1 node --import tsx --input-type=module -e \
+  'import { createServer } from "./src/transport/server.ts"; await createServer().listen({host:"127.0.0.1",port:4430});'
+```
+
+For TypeScript sign-in and gameplay use the regular backend with an isolated
+database, `NODE_ENV=development`, `TRIVIA_DEV_BACKENDS=1`, and the HTTPS
+origin and trusted-proxy settings documented for the demo.
+
+From `frontend/`, with the local HTTPS certificates in `.certs/`, run the
+following with the published Rust port in `RUST_PORT`:
+
+```sh
+TRIVIA_DEV_BACKENDS=1 TRIVIA_HTTPS_HOST=127.0.0.1 \
+  TRIVIA_HTTPS_PORT=4420 TRIVIA_ANGULAR_PORT=4421 \
+  TRIVIA_PROXY_TARGET=http://127.0.0.1:4430 \
+  TRIVIA_RUST_PROXY_TARGET="http://127.0.0.1:$RUST_PORT" \
+  npm run start:demo
+```
+
+Open `https://localhost:4420/login`. Run `node scripts/diagnostics-browser.mjs`
+from `frontend/` with Chrome installed for the browser regression. It tests
+both healthy backends, simulates an unreachable Rust target, and blocks the
+Rust WebSocket upgrade while leaving polling available. Run
+`node --import tsx --test tests/diagnostics.test.ts` from `backend/` for
+the TypeScript runtime gate and echo validation.

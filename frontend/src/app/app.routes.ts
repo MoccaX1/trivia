@@ -8,7 +8,17 @@ import { NotFound } from './not-found.js';
 import { HistoryDetail } from './history/history-detail.js';
 import { HistoryList } from './history/history-list.js';
 
+import { DEV_BACKENDS } from '../environments/environment.js';
+
 export const routes: Routes = [
+  ...(DEV_BACKENDS
+    ? [
+        {
+          path: 'dev/diagnostics',
+          loadComponent: () => import('./dev/diagnostics.js').then((m) => m.Diagnostics),
+        },
+      ]
+    : []),
   { path: '', pathMatch: 'full', redirectTo: 'play' },
   {
     path: 'register',

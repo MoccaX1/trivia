@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { DEV_BACKENDS } from '../../environments/environment.js';
 
 export interface Player {
   readonly id: string;
@@ -63,6 +64,21 @@ export function sessionIssue(error: unknown): SessionIssue {
 
 @Injectable({ providedIn: 'root' })
 export class Session {
+  private readonly backendChoice = signal<'typescript' | 'rust'>('typescript');
+  readonly backend = this.backendChoice.asReadonly();
+
+  selectBackend(backend: 'typescript' | 'rust'): void {
+    if (!DEV_BACKENDS || this.pending() || this.backend() === backend) return;
+    this.backendChoice.set(backend);
+    this.epoch++;
+    this.current.set({ status: 'anonymous' });
+    this.currentIssue.set(undefined);
+    this.logoutUnknown.set(false);
+    this.verificationState.set(undefined);
+    clearTimeout(this.retryTimer);
+    this.cooldown.set(false);
+  }
+
   private readonly http = inject(HttpClient);
   private readonly current = signal<SessionState>({ status: 'checking' });
   readonly state = this.current.asReadonly();
@@ -129,6 +145,7 @@ export class Session {
   }
 
   private verify(background: boolean): Promise<SessionState> {
+    if (this.backend() === 'rust') return Promise.resolve(this.state());
     if (this.mutation) return this.mutation.then(() => this.state());
     if (this.profile?.epoch === this.epoch) return this.profile.promise;
     if (this.retryBlocked()) return Promise.resolve(this.state());
@@ -187,7 +204,8 @@ export class Session {
   }
 
   login(credentials: Credentials): Promise<boolean> {
-    if (this.pending() || this.retryBlocked()) return Promise.resolve(false);
+    if (this.backend() === 'rust' || this.pending() || this.retryBlocked())
+      return Promise.resolve(false);
     return this.mutate('login', credentials);
   }
 

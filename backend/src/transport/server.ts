@@ -97,8 +97,35 @@ export function createServer({
           http.log.error({ code, matchId }, 'Lobby operation unavailable'),
         )
       : undefined;
-  // Engine.IO installs automatic HTTP-close cleanup. Move those exact callbacks
-  // to preClose: upgraded sockets must close before HTTP drain, not again after it.
+  const diagnostics =
+    process.env.TRIVIA_DEV_BACKENDS === '1' &&
+    (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
+      ? new Server(http.server, {
+          path: '/diag/socket.io',
+          serveClient: false,
+          maxHttpBufferSize: 1024,
+          destroyUpgrade: false,
+        })
+      : undefined;
+  diagnostics?.of('/diagnostics').on('connection', (socket) => {
+    socket.on('diag:echo', (value: unknown, ack: unknown) => {
+      if (typeof ack !== 'function' || !value || typeof value !== 'object') return;
+      const { requestId, payload } = value as Record<string, unknown>;
+      if (
+        Object.keys(value).length === 2 &&
+        typeof requestId === 'string' &&
+        requestId.length >= 1 &&
+        requestId.length <= 64 &&
+        !/[^a-zA-Z0-9-]/.test(requestId) &&
+        typeof payload === 'string' &&
+        payload.length >= 1 &&
+        payload.length <= 64 &&
+        !/[^a-zA-Z0-9 -]/.test(payload)
+      )
+        ack({ requestId, payload });
+    });
+  });
+  // Close both Engine.IO listeners before Fastify drains upgraded connections.
   const realtimeCloseListeners = http.server
     .listeners('close')
     .filter((listener) => !existingCloseListeners.has(listener)) as Array<() => void>;
@@ -127,6 +154,7 @@ export function createServer({
     // Fastify owns the HTTP listener. Socket.IO.close() would close it (and
     // Engine.IO) again. The skeleton uses only the default namespace/adapter.
     await realtime.sockets.adapter.close();
+    await diagnostics?.of('/diagnostics').adapter.close();
   });
 
   return http;

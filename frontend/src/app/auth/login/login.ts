@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { form, FormField, readonly, required, submit, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { passwordBytesError, usernameError } from '../credential-validation.js';
+import { DEV_BACKENDS } from '../../../environments/environment.js';
 import { Session } from '../session.js';
 
 @Component({
@@ -11,6 +12,14 @@ import { Session } from '../session.js';
   styleUrl: './login.scss',
 })
 export class Login {
+  protected readonly devBackends = DEV_BACKENDS;
+  protected selectBackend(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value !== 'typescript' && value !== 'rust') return;
+    this.credentials.set({ username: '', password: '' });
+    this.session.selectBackend(value);
+  }
+
   protected readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly credentials = signal({ username: '', password: '' });

@@ -47,6 +47,14 @@
               ],
               "outputHashing": "all"
             },
+            "dev-backends": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.dev-backends.ts"
+                }
+              ]
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -60,6 +68,9 @@
           "configurations": {
             "production": {
               "buildTarget": "trivia:build:production"
+            },
+            "dev-backends": {
+              "buildTarget": "trivia:build:development,dev-backends"
             },
             "development": {
               "buildTarget": "trivia:build:development"

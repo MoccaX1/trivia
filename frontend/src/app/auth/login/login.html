@@ -6,7 +6,24 @@
   </div>
   <div class="sign-in">
     @let state = session.state();
-    @if (state.status === 'anonymous' || session.pending() === 'login') {
+    @if (devBackends) {
+      <label for="backend">Active backend</label>
+      <select
+        id="backend"
+        [value]="session.backend()"
+        [disabled]="!!session.pending()"
+        (change)="selectBackend($event)"
+      >
+        <option value="typescript">TypeScript (default)</option>
+        <option value="rust">Rust (prototype)</option>
+      </select>
+      <p><a routerLink="/dev/diagnostics">Backend diagnostics</a></p>
+    }
+    @if (devBackends && session.backend() === 'rust') {
+      <p role="status">
+        Rust prototype selected. Sign-in, registration, gameplay, and History are unavailable.
+      </p>
+    } @else if (state.status === 'anonymous' || session.pending() === 'login') {
       <h2>Sign in</h2>
       <p class="hint" id="account-help">
         Sign in with your Trivia account. New here? Create an account below.
