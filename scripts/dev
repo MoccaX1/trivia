@@ -12,7 +12,7 @@ compose=(
 case "${1:-}" in
   -p|--project-name)
     if [[ $# -lt 3 || -z "$2" ]]; then
-      echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|logs|config}' >&2
+      echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|stop [SERVICE...]|logs|config}' >&2
       exit 2
     fi
     compose+=("$1" "$2")
@@ -29,11 +29,11 @@ case "${1:-}" in
     shift
     exec "${compose[@]}" up -d "$@"
     ;;
-  logs|config)
+  stop|logs|config)
     exec "${compose[@]}" "$@"
     ;;
   *)
-    echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|logs|config}' >&2
+    echo 'Usage: scripts/dev [-p PROJECT] {up [--build]|stop [SERVICE...]|logs|config}' >&2
     exit 2
     ;;
 esac

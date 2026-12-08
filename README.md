@@ -54,6 +54,8 @@ repository root:
 ./scripts/dev up
 ./scripts/dev up --build
 ./scripts/dev logs -f
+./scripts/dev stop       # Stop the whole development stack
+./scripts/dev stop rust  # Or stop only Rust
 ```
 
 Open `https://localhost:4200/dev/diagnostics`. Plain `up` reuses existing images
@@ -61,6 +63,11 @@ when available. Use `up --build` after changing backend code or on first use if
 existing images predate diagnostics. Compose can recreate containers in the
 existing development project to apply these settings. This can interrupt active
 Matches and invalidate sessions.
+
+`stop` leaves containers, networks, and volumes intact, including PostgreSQL
+data. Finish active Matches before stopping the TypeScript backend. Run
+`./scripts/dev up` to resume the stack. If you started with a custom project
+name, use the same name for `stop` and `up`.
 
 The launcher uses `backend/.env`, the same project name and trusted proxy as the
 normal development command, and accepts `COMPOSE_PROJECT_NAME` or
