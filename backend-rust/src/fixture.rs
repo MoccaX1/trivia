@@ -1,4 +1,4 @@
-// The local fixture owns one independent first-question Match per socket.
+// The local fixture owns one independent Match per socket.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -16,9 +16,70 @@ use tokio::task::JoinHandle;
 const MATCH: &str = "fixture-match";
 const HOST: &str = "00000000-0000-4000-8000-000000000001";
 const PLAYER: &str = "00000000-0000-4000-8000-000000000002";
-const QUESTION: &str = "demo-q1";
-const CORRECT: &str = "demo-q1-c1";
-const CHOICES: [&str; 4] = [CORRECT, "demo-q1-c2", "demo-q1-c3", "demo-q1-c4"];
+// Mirror the TypeScript demo pack. The gateway replay compares every question.
+struct Question {
+    text: &'static str,
+    choices: [&'static str; 4],
+    correct: usize,
+}
+
+const QUESTIONS: [Question; 10] = [
+    Question {
+        text: "What is the capital of Vietnam?",
+        choices: ["Hanoi", "Da Nang", "Hue", "Ho Chi Minh City"],
+        correct: 0,
+    },
+    Question {
+        text: "Which planet is known as the Red Planet?",
+        choices: ["Venus", "Mars", "Jupiter", "Mercury"],
+        correct: 1,
+    },
+    Question {
+        text: "What is the chemical symbol for gold?",
+        choices: ["Ag", "Fe", "Au", "Cu"],
+        correct: 2,
+    },
+    Question {
+        text: "How many sides does a hexagon have?",
+        choices: ["Five", "Seven", "Eight", "Six"],
+        correct: 3,
+    },
+    Question {
+        text: "Which ocean is the largest?",
+        choices: ["Pacific", "Atlantic", "Indian", "Arctic"],
+        correct: 0,
+    },
+    Question {
+        text: "Which organ pumps blood around the human body?",
+        choices: ["Liver", "Heart", "Lung", "Kidney"],
+        correct: 1,
+    },
+    Question {
+        text: "Who wrote Pride and Prejudice?",
+        choices: [
+            "Mary Shelley",
+            "George Eliot",
+            "Jane Austen",
+            "Virginia Woolf",
+        ],
+        correct: 2,
+    },
+    Question {
+        text: "At standard atmospheric pressure, water freezes at what Celsius temperature?",
+        choices: ["100", "10", "-10", "0"],
+        correct: 3,
+    },
+    Question {
+        text: "Which language runs natively in a web browser?",
+        choices: ["JavaScript", "SQL", "Bash", "Rust"],
+        correct: 0,
+    },
+    Question {
+        text: "How many minutes are there in two hours?",
+        choices: ["60", "120", "90", "180"],
+        correct: 1,
+    },
+];
 const ANSWER_MS: i64 = 10_000;
 const REVEAL_MS: i64 = 5_000;
 
@@ -37,7 +98,8 @@ struct Submission {
 enum Phase {
     Waiting,
     Open { at: i64, own: Option<Submission> },
-    Reveal,
+    Reveal { deadline: i64 },
+    Finished,
 }
 
 type Publication = (&'static str, Value);
@@ -45,12 +107,14 @@ type Publication = (&'static str, Value);
 struct Reply {
     ack: Value,
     publications: Vec<Publication>,
-    deadline: Option<i64>,
+    started: bool,
 }
 
 struct Fixture<Clock> {
     now: Clock,
     version: u32,
+    question_index: usize,
+    total_units: i64,
     phase: Phase,
     receipts: HashMap<String, Value>,
 }
@@ -60,6 +124,8 @@ impl<Clock: Fn() -> i64> Fixture<Clock> {
         Self {
             now,
             version: 1,
+            question_index: 0,
+            total_units: 0,
             phase: Phase::Waiting,
             receipts: HashMap::new(),
         }
@@ -76,7 +142,7 @@ impl<Clock: Fn() -> i64> Fixture<Clock> {
             ack: json!({ "commandId": command_id, "status": "error",
                 "error": { "code": "INVALID_REQUEST" } }),
             publications: vec![],
-            deadline: None,
+            started: false,
         };
         let Some((id, payload)) = command_id.zip(payload).filter(|(id, payload)| {
             !id.trim().is_empty()
@@ -109,14 +175,16 @@ impl<Clock: Fn() -> i64> Fixture<Clock> {
                 reply
                     .publications
                     .push(("LobbySnapshot", lobby(self.version)));
-                reply.deadline = Some(now + ANSWER_MS);
+                reply.started = true;
                 None
             }
             (Command::Answer, Phase::Open { at, own }) => {
                 let choice = payload["choiceId"].as_str().unwrap();
-                if payload["questionId"] != QUESTION {
+                if payload["questionId"] != question_id(self.question_index) {
                     Some("QUESTION_NOT_CURRENT")
-                } else if !CHOICES.contains(&choice) {
+                } else if !(0..QUESTIONS[self.question_index].choices.len())
+                    .any(|index| choice == choice_id(self.question_index, index))
+                {
                     Some("INVALID_CHOICE")
                 } else if now < *at {
                     Some("INVALID_TIMING")
@@ -138,11 +206,19 @@ impl<Clock: Fn() -> i64> Fixture<Clock> {
                     self.version += 1;
                     reply.publications.push((
                         "MatchSnapshot",
-                        opened(self.version, *at, now, own.as_ref()),
+                        opened(
+                            self.version,
+                            self.question_index,
+                            self.total_units,
+                            *at,
+                            now,
+                            own.as_ref(),
+                        ),
                     ));
                     None
                 }
             }
+            (Command::Answer, Phase::Finished) => Some("MATCH_FINISHED"),
             _ => Some("INVALID_MATCH_PHASE"),
         };
         reply.ack = match rejection {
@@ -153,53 +229,93 @@ impl<Clock: Fn() -> i64> Fixture<Clock> {
         };
         self.receipts.insert(id.to_owned(), reply.ack.clone());
         // The server-owned Host starts after admitting the known participant.
-        if reply.deadline.is_some() {
-            self.version += 1;
-            self.phase = Phase::Open { at: now, own: None };
-            reply
-                .publications
-                .push(("MatchSnapshot", opened(self.version, now, now, None)));
+        if reply.started {
+            reply.publications.push(self.open(now));
         }
         reply
     }
 
-    fn reveal(&mut self) -> Option<Publication> {
-        let Phase::Open { at, own } = &self.phase else {
-            return None;
-        };
+    fn open(&mut self, now: i64) -> Publication {
+        self.version += 1;
+        self.phase = Phase::Open { at: now, own: None };
+        (
+            "MatchSnapshot",
+            opened(
+                self.version,
+                self.question_index,
+                self.total_units,
+                now,
+                now,
+                None,
+            ),
+        )
+    }
+
+    fn deadline(&self) -> Option<i64> {
+        match self.phase {
+            Phase::Open { at, .. } => Some(at + ANSWER_MS),
+            Phase::Reveal { deadline } => Some(deadline),
+            Phase::Waiting | Phase::Finished => None,
+        }
+    }
+
+    fn advance(&mut self) -> Option<Publication> {
         let now = (self.now)();
-        if now < *at + ANSWER_MS {
+        if now < self.deadline()? {
             return None;
         }
-        let award = own.as_ref().map_or(0, |answer| {
-            if answer.choice == CORRECT {
+        if let Phase::Open { own, .. } = &mut self.phase {
+            let own = own.take();
+            return Some(self.reveal(now, own.as_ref()));
+        }
+        if self.question_index + 1 < QUESTIONS.len() {
+            self.question_index += 1;
+            return Some(self.open(now));
+        }
+        self.version += 1;
+        self.phase = Phase::Finished;
+        Some((
+            "MatchSnapshot",
+            json!({
+                "matchId": MATCH, "version": self.version, "phase": "FINISHED",
+                "state": { "participants": scores(self.total_units) },
+            }),
+        ))
+    }
+
+    fn reveal(&mut self, now: i64, own: Option<&Submission>) -> Publication {
+        let correct_id = choice_id(self.question_index, QUESTIONS[self.question_index].correct);
+        let award = own.map_or(0, |answer| {
+            if answer.choice == correct_id {
                 30_000_000 / i64::from(answer.attempts) + (ANSWER_MS - answer.elapsed) * 3_000
             } else {
                 0
             }
         });
         let mut result = json!({
-            "correct": own.as_ref().is_some_and(|answer| answer.choice == CORRECT),
-            "attemptCount": own.as_ref().map_or(0, |answer| answer.attempts),
+            "correct": own.is_some_and(|answer| answer.choice == correct_id),
+            "attemptCount": own.map_or(0, |answer| answer.attempts),
             "questionScore": { "scoreUnits": award.to_string() },
         });
         if let Some(answer) = own {
             result["selectedChoiceId"] = json!(answer.choice);
             result["finalAnsweredMs"] = json!(answer.elapsed);
         }
-        let mut question = question();
-        question["correctChoiceId"] = json!(CORRECT);
+        let mut question = question(self.question_index);
+        question["correctChoiceId"] = json!(correct_id);
+        self.total_units += award;
         self.version += 1;
-        self.phase = Phase::Reveal;
-        Some((
+        let deadline = now + REVEAL_MS;
+        self.phase = Phase::Reveal { deadline };
+        (
             "MatchSnapshot",
             json!({
                 "matchId": MATCH, "version": self.version, "phase": "REVEAL",
-                "state": { "questionNumber": 1, "questionCount": 10, "question": question,
-                    "revealEndsAt": timestamp(now + REVEAL_MS), "participants": scores(award),
-                    "ownResult": result },
+                "state": { "questionNumber": self.question_index + 1, "questionCount": QUESTIONS.len(),
+                    "question": question, "revealEndsAt": timestamp(deadline),
+                    "participants": scores(self.total_units), "ownResult": result },
             }),
-        ))
+        )
     }
 }
 
@@ -221,35 +337,51 @@ fn lobby(version: u32) -> Value {
     json!({
         "matchId": MATCH, "version": version, "phase": "WAITING",
         "state": { "hostPlayerId": HOST, "participants": players(),
-            "rules": { "questionCount": 10, "answerWindowMs": ANSWER_MS,
+            "rules": { "questionCount": QUESTIONS.len(), "answerWindowMs": ANSWER_MS,
                 "revealDurationMs": REVEAL_MS, "allowAnswerChanges": true,
                 "maxAttempts": 3, "earlyClose": false } },
     })
 }
 
-fn question() -> Value {
-    let choices = CHOICES
-        .iter()
-        .zip(["Hanoi", "Da Nang", "Hue", "Ho Chi Minh City"])
-        .map(|(id, text)| json!({ "choiceId": id, "text": text }))
-        .collect::<Vec<_>>();
-    json!({ "questionId": QUESTION, "text": "What is the capital of Vietnam?", "choices": choices })
+fn question_id(index: usize) -> String {
+    format!("demo-q{}", index + 1)
 }
 
-fn scores(award: i64) -> [Value; 2] {
+fn choice_id(question: usize, choice: usize) -> String {
+    format!("{}-c{}", question_id(question), choice + 1)
+}
+
+fn question(index: usize) -> Value {
+    let Question { text, choices, .. } = &QUESTIONS[index];
+    let choices = choices
+        .iter()
+        .enumerate()
+        .map(|(choice, text)| json!({ "choiceId": choice_id(index, choice), "text": text }))
+        .collect::<Vec<_>>();
+    json!({ "questionId": question_id(index), "text": text, "choices": choices })
+}
+
+fn scores(total_units: i64) -> [Value; 2] {
     let [mut host, mut player] = players();
     host["score"] = json!({ "scoreUnits": "0" });
-    host["rank"] = json!(if award > 0 { 2 } else { 1 });
-    player["score"] = json!({ "scoreUnits": award.to_string() });
+    host["rank"] = json!(if total_units > 0 { 2 } else { 1 });
+    player["score"] = json!({ "scoreUnits": total_units.to_string() });
     player["rank"] = json!(1);
     [host, player]
 }
 
-fn opened(version: u32, at: i64, now: i64, own: Option<&Submission>) -> Value {
+fn opened(
+    version: u32,
+    index: usize,
+    total_units: i64,
+    at: i64,
+    now: i64,
+    own: Option<&Submission>,
+) -> Value {
     let mut state = json!({
-        "questionNumber": 1, "questionCount": 10, "question": question(),
+        "questionNumber": index + 1, "questionCount": QUESTIONS.len(), "question": question(index),
         "deadlineAt": timestamp(at + ANSWER_MS), "remainingMs": (at + ANSWER_MS - now).clamp(0, ANSWER_MS),
-        "participants": scores(0),
+        "participants": scores(total_units),
     });
     if let Some(answer) = own {
         state["ownSubmission"] = json!({ "choiceId": answer.choice, "attemptCount": answer.attempts,
@@ -301,15 +433,22 @@ pub fn install(io: &SocketIo) {
                     for publication in reply.publications {
                         publish(&socket, publication);
                     }
-                    if let Some(deadline) = reply.deadline {
-                        let remaining = (deadline - (locked.0.now)()).max(0) as u64;
+                    if reply.started {
                         let timer_state = Arc::clone(&state);
                         locked.1 = Some(tokio::spawn(async move {
-                            tokio::time::sleep(Duration::from_millis(remaining)).await;
-                            let mut locked = timer_state.lock().unwrap();
-                            locked.1.take();
-                            if let Some(publication) = locked.0.reveal() {
-                                publish(&socket, publication);
+                            loop {
+                                let remaining = {
+                                    let locked = timer_state.lock().unwrap();
+                                    let Some(deadline) = locked.0.deadline() else {
+                                        return;
+                                    };
+                                    (deadline - (locked.0.now)()).max(0) as u64
+                                };
+                                tokio::time::sleep(Duration::from_millis(remaining)).await;
+                                let mut locked = timer_state.lock().unwrap();
+                                if let Some(publication) = locked.0.advance() {
+                                    publish(&socket, publication);
+                                }
                             }
                         }));
                     }
@@ -336,7 +475,7 @@ mod tests {
             for step in scenario["transcript"].as_array().unwrap() {
                 time.set(step["at"].as_i64().unwrap());
                 let events = match step["event"].as_str().unwrap() {
-                    "reveal" => fixture.reveal().into_iter().collect(),
+                    "tick" => fixture.advance().into_iter().collect(),
                     name => {
                         let command = match name {
                             "JoinMatch" => Command::Join,
@@ -364,9 +503,9 @@ mod tests {
             }),
         );
         time.set(10_999);
-        assert!(fixture.reveal().is_none());
+        assert!(fixture.advance().is_none());
         time.set(11_020);
-        let (_, snapshot) = fixture.reveal().unwrap();
+        let (_, snapshot) = fixture.advance().unwrap();
         assert_eq!(
             snapshot["state"]["revealEndsAt"],
             "1970-01-01T00:00:16.020Z"
@@ -377,6 +516,13 @@ mod tests {
                 "correct": false, "questionScore": { "scoreUnits": "0" }, "attemptCount": 0,
             })
         );
-        assert!(fixture.reveal().is_none());
+        time.set(16_019);
+        assert!(fixture.advance().is_none());
+        time.set(16_030);
+        let (_, next) = fixture.advance().unwrap();
+        assert_eq!(next["state"]["questionNumber"], 2);
+        assert_eq!(next["state"]["deadlineAt"], "1970-01-01T00:00:26.030Z");
+        assert!(next["state"].get("ownSubmission").is_none());
+        assert!(fixture.advance().is_none());
     }
 }

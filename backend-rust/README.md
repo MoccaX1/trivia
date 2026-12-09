@@ -72,7 +72,7 @@ the installed Socket.IO client version is 4.8.4.
 [Laravel application API](https://docs.rs/laravel-rust/latest/laravel/foundation/struct.Application.html) ·
 [Socketioxide API](https://docs.rs/socketioxide/0.18.9/socketioxide/)
 
-## Playable first-question fixture
+## Playable ten-question fixture
 
 The fixture is available only with `TRIVIA_PLAYABLE_FIXTURE=1` and
 `APP_ENV=local` or `testing`. It uses the Socket.IO namespace `/fixture`
@@ -85,12 +85,14 @@ Send `SubmitAnswer` with the same command envelope and native ACK as the
 TypeScript gateway. Use the `questionId` and `choiceId` values in the
 `QUESTION_OPEN` snapshot. The fixture uses server time for `remainingMs` and
 answer admission. At the deadline it emits a `MatchSnapshot` in `REVEAL`
-with the current correct choice, the player's award and standings. It stops
-at that reveal. The wire reports ten questions to match the real demo
-contract. The fixture does not run questions 2–10, finish a match, share
-matches between connections, authenticate players, or write History. Use a
-loopback-only disposable project. The normal diagnostics frontend does not
-open this namespace.
+with the current correct choice, the player's award and cumulative standings.
+After the five-second reveal, it opens the next question with fresh attempts.
+After the tenth reveal, it emits one `FINISHED` snapshot containing final
+standings. Command IDs keep their original receipts across questions.
+
+Use a loopback-only disposable project. The Fixture Host does not submit
+answers. Each connection has independent state, and the normal Angular frontend
+does not open this namespace. The fixture has no authentication or persistence.
 
 From the repository root, replay four deterministic timelines from the
 TypeScript gateway through the Rust fixture with a controlled clock:
@@ -106,19 +108,22 @@ docker run --rm --network none \
 ```
 
 The oracle opens real ephemeral TypeScript Socket.IO listeners with in-memory
-fixture identities. It starts the real ten-question match as host and records
-only the participant's first question through reveal. Rust compares full
-snapshot and native ACK payloads, including exclusive deadline behavior,
-attempt changes and limits, no-ops and replays, private fields, and exact
-integer awards. This replay uses no wall-clock delays.
+fixture identities. It starts the ten-question match as host. Two timelines run
+through question one, and two run through `FINISHED` with a nonzero total and
+a zero-score tie. Rust compares complete snapshots and native ACK payloads,
+including early and late timer callbacks, attempts, expired and stale answers,
+cross-question replays, exact integer awards, and final ranks. The replay uses
+no wall-clock delays.
 
-To test the Rust transport and real reveal timer from the repository root:
+To test the Rust transport and all twenty real timer transitions from the
+repository root, allow about 150 seconds for the match:
 
 ```sh
 docker compose -p trivia-rust-playable -f compose.backend-rust.yml build
 container="$(docker compose -p trivia-rust-playable -f compose.backend-rust.yml run \
   --rm -d --service-ports -e APP_ENV=local -e TRIVIA_PLAYABLE_FIXTURE=1 prototype)"
 endpoint="$(docker port "$container" 3000/tcp)"
+curl --fail --retry 10 --retry-connrefused --retry-delay 1 "http://$endpoint/health"
 TRIVIA_RUST_PORT="${endpoint##*:}" node --test backend-rust/tests/playable-fixture.test.mjs
 docker stop "$container"
 docker compose -p trivia-rust-playable -f compose.backend-rust.yml down
